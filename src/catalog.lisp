@@ -7,43 +7,43 @@
   (getf (catalog-raw catalog) :ures))
 
 (defun %open-ures (package locale)
-  (with-foreign-object (err :int)
-    (setf (mem-ref err :int) (%zero-error))
-    (let* ((loc (%locale-tag locale))
-           (bundle (if package
-                       (cl-stack-icu:ures-open (string package) loc err)
-                       (cl-stack-icu:ures-open (null-pointer) loc err))))
-      (cl-stack-icu:check-icu (mem-ref err :int) "ures-open")
-      bundle)))
+  (let ((loc (%locale-tag locale)))
+    (cl-stack-icu:with-icu-error (err "ures-open")
+      (if package
+          (cl-stack-icu:ures-open (string package) loc err)
+          (cl-stack-icu:ures-open (null-pointer) loc err)))))
 
 (defun %ures→string (resource)
-  (with-foreign-objects ((err :int) (len :int32))
-    (setf (mem-ref err :int) (%zero-error)
-          (mem-ref len :int32) 0)
-    (let ((ptr (cl-stack-icu:ures-get-string resource len err)))
-      (when (and (cl-stack-icu:u-success-p (mem-ref err :int))
-                 (not (null-pointer-p ptr)))
+  "RESOURCE's string, or NIL when it has none."
+  (with-foreign-object (len :int32)
+    (setf (mem-ref len :int32) 0)
+    (cl-stack-icu:with-icu-error (err "ures-get-string")
+      (let ((ptr (cl-stack-icu:ures-get-string resource len err)))
+        ;; no string: NIL, and the RETURN-FROM skips the error check
+        (unless (and (cl-stack-icu:u-success-p (mem-ref err :int))
+                     (not (null-pointer-p ptr)))
+          (return-from %ures→string nil))
         (cl-stack-icu:u-chars-to-lisp ptr (mem-ref len :int32))))))
 
 (defun %with-key (root key fn)
   "Resolve KEY (\"a\" or \"a/b/c\") under ROOT; call FN with resource; close temps."
-  (let* ((parts (remove "" (uiop:split-string (string key) :separator "/")
-                        :test #'string=))
-         (err-box (foreign-alloc :int))
-         (cur root)
-         (owned '()))
+  (let ((parts (remove "" (uiop:split-string (string key) :separator "/")
+                       :test #'string=))
+        (cur root)
+        (owned '()))
     (unwind-protect
          (progn
            (dolist (part parts)
-             (setf (mem-ref err-box :int) (%zero-error))
-             (let ((next (cl-stack-icu:ures-get-by-key cur part (null-pointer) err-box)))
-               (unless (cl-stack-icu:u-success-p (mem-ref err-box :int))
-                 (return-from %with-key nil))
+             (let ((next (cl-stack-icu:with-icu-error (err "ures-get-by-key")
+                           (let ((next (cl-stack-icu:ures-get-by-key cur part (null-pointer) err)))
+                             ;; missing key: NIL, and the RETURN-FROM skips the error check
+                             (unless (cl-stack-icu:u-success-p (mem-ref err :int))
+                               (return-from %with-key nil))
+                             next))))
                (push next owned)
                (setf cur next)))
            (funcall fn cur))
-      (mapc (lambda (o) (ignore-errors (cl-stack-icu:ures-close o))) owned)
-      (foreign-free err-box))))
+      (mapc (lambda (o) (ignore-errors (cl-stack-icu:ures-close o))) owned))))
 
 (defmethod backend-load-catalog ((backend icu-backend) source &key locale)
   (declare (ignore backend))
@@ -88,10 +88,11 @@
   (declare (ignore backend))
   (let ((ures (%catalog-ures catalog)))
     (when ures
-      (with-foreign-object (err :int)
-        (setf (mem-ref err :int) (%zero-error))
-        (let ((loc (cl-stack-icu:ures-get-locale-by-type ures 0 err))) ; ULOC_ACTUAL_LOCALE
-          (remove nil
-                  (list (catalog-locale catalog)
-                        (when (and (cl-stack-icu:u-success-p (mem-ref err :int)) loc)
-                          loc))))))))
+      (let ((actual (block actual
+                      (cl-stack-icu:with-icu-error (err "ures-get-locale-by-type")
+                        (let ((loc (cl-stack-icu:ures-get-locale-by-type ures 0 err))) ; ULOC_ACTUAL_LOCALE
+                          ;; no actual locale: NIL, and the RETURN-FROM skips the error check
+                          (unless (cl-stack-icu:u-success-p (mem-ref err :int))
+                            (return-from actual nil))
+                          loc)))))
+        (remove nil (list (catalog-locale catalog) actual))))))

@@ -75,6 +75,15 @@
     (ok (search "Bob" out))
     (ok (search "Hi" out))))
 
+(deftest mf2-non-ascii
+  ;; cl-stack-icu#24: non-ASCII pattern and argument (UTF-8 byte counts)
+  (let* ((fmt (make-message-formatter "Привет, {$name}! 日本 🎉" :locale "ru"))
+         (out (i18n-protocol:backend-format-message
+               i18n-protocol:*i18n-backend* fmt '(("name" . "Zoë 😀")))))
+    (ok (string= (format nil "Привет, ~C~A~C! 日本 🎉"
+                         (code-char #x2068) "Zoë 😀" (code-char #x2069))
+                 out))))
+
 ;;; --- catalogs (ICU resource bundles) ----------------------------------------
 
 (deftest catalog-icu-version

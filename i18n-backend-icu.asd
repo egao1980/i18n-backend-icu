@@ -1,9 +1,9 @@
 (defsystem "i18n-backend-icu"
-  :version "0.1.1"
+  :version "0.1.2"
   :description "i18n-protocol backend over cl-stack-icu (ICU4C + MF2 shim)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("i18n-protocol" "cl-stack-icu" "cffi" "trivial-garbage")
+  :depends-on ("i18n-protocol" (:version "cl-stack-icu" "79.1.4") "cffi" "trivial-garbage")
   :serial t
   :pathname "src"
   :components ((:file "package")
