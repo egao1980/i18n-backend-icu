@@ -8,10 +8,12 @@
                                       (:ordinal :ordinal))))
          (raw (cl-stack-icu:with-icu-error (err "uplrules-open")
                 (cl-stack-icu:uplrules-open-for-type (%locale-tag locale) ptype err))))
-    (make-instance 'plural-rules
-                   :locale locale
-                   :type (or type :cardinal)
-                   :raw raw)))
+    (let ((rules (make-instance 'plural-rules
+                                :locale locale
+                                :type (or type :cardinal)
+                                :raw raw)))
+      (tg:finalize rules (lambda () (cl-stack-icu:uplrules-close raw)))
+      rules)))
 
 (defmethod backend-plural-category ((backend icu-backend) rules number)
   (declare (ignore backend))

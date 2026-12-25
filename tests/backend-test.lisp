@@ -58,6 +58,22 @@
     (ok (eq (plural-category 2 :rules r) :few))
     (ok (eq (plural-category 5 :rules r) :many))))
 
+(deftest plural-rules-closed-after-gc
+  ;; #10: dropped rules close their native UPluralRules
+  (let* ((closes 0)
+         (close (fdefinition 'cl-stack-icu:uplrules-close)))
+    (setf (fdefinition 'cl-stack-icu:uplrules-close)
+          (lambda (pointer) (incf closes) (funcall close pointer)))
+    (unwind-protect
+         (progn
+           (dotimes (i 100) (make-plural-rules "ru"))
+           (loop repeat 50
+                 do (tg:gc :full t)
+                 until (plusp closes)
+                 do (sleep 0.1))
+           (ok (plusp closes)))
+      (setf (fdefinition 'cl-stack-icu:uplrules-close) close))))
+
 ;;; --- MF2 --------------------------------------------------------------------
 
 (deftest mf2-hello
