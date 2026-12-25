@@ -16,33 +16,31 @@
 
 (defmethod backend-parse-locale ((backend icu-backend) string)
   (declare (ignore backend))
-  (with-foreign-object (err :int)
-    (setf (mem-ref err :int) (%zero-error))
-    (let* ((icu-id (%fill-buf
-                    (lambda (buf cap e)
-                      (cl-stack-icu:uloc-for-language-tag string buf cap (null-pointer) e))
-                    64))
-           (lang (%fill-buf
+  (let* ((icu-id (%fill-buf
                   (lambda (buf cap e)
-                    (cl-stack-icu:uloc-get-language icu-id buf cap e))
+                    (cl-stack-icu:uloc-for-language-tag string buf cap (null-pointer) e))
+                  64))
+         (lang (%fill-buf
+                (lambda (buf cap e)
+                  (cl-stack-icu:uloc-get-language icu-id buf cap e))
+                16))
+         (script (%fill-buf
+                  (lambda (buf cap e)
+                    (cl-stack-icu:uloc-get-script icu-id buf cap e))
                   16))
-           (script (%fill-buf
-                    (lambda (buf cap e)
-                      (cl-stack-icu:uloc-get-script icu-id buf cap e))
-                    16))
-           (region (%fill-buf
-                    (lambda (buf cap e)
-                      (cl-stack-icu:uloc-get-country icu-id buf cap e))
-                    16))
-           (tag (%fill-buf
-                 (lambda (buf cap e)
-                   (cl-stack-icu:uloc-to-language-tag icu-id buf cap 1 e))
-                 64)))
-      (make-instance 'locale
-                     :language (if (plusp (length lang)) lang nil)
-                     :script (if (plusp (length script)) script nil)
-                     :region (if (plusp (length region)) region nil)
-                     :tag tag))))
+         (region (%fill-buf
+                  (lambda (buf cap e)
+                    (cl-stack-icu:uloc-get-country icu-id buf cap e))
+                  16))
+         (tag (%fill-buf
+               (lambda (buf cap e)
+                 (cl-stack-icu:uloc-to-language-tag icu-id buf cap 1 e))
+               64)))
+    (make-instance 'locale
+                   :language (if (plusp (length lang)) lang nil)
+                   :script (if (plusp (length script)) script nil)
+                   :region (if (plusp (length region)) region nil)
+                   :tag tag)))
 
 (defmethod backend-available-locales ((backend icu-backend))
   (declare (ignore backend))

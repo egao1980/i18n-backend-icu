@@ -58,6 +58,22 @@
     (ok (eq (plural-category 2 :rules r) :few))
     (ok (eq (plural-category 5 :rules r) :many))))
 
+(deftest plural-rules-closed-after-gc
+  ;; #10: dropped rules close their native UPluralRules
+  (let* ((closes 0)
+         (close (fdefinition 'cl-stack-icu:uplrules-close)))
+    (setf (fdefinition 'cl-stack-icu:uplrules-close)
+          (lambda (pointer) (incf closes) (funcall close pointer)))
+    (unwind-protect
+         (progn
+           (dotimes (i 100) (make-plural-rules "ru"))
+           (loop repeat 50
+                 do (tg:gc :full t)
+                 until (plusp closes)
+                 do (sleep 0.1))
+           (ok (plusp closes)))
+      (setf (fdefinition 'cl-stack-icu:uplrules-close) close))))
+
 ;;; --- MF2 --------------------------------------------------------------------
 
 (deftest mf2-hello
@@ -74,6 +90,15 @@
          (out (format-message-to-string fmt '(("who" . "Bob")))))
     (ok (search "Bob" out))
     (ok (search "Hi" out))))
+
+(deftest mf2-non-ascii
+  ;; cl-stack-icu#24: non-ASCII pattern and argument (UTF-8 byte counts)
+  (let* ((fmt (make-message-formatter "Привет, {$name}! 日本 🎉" :locale "ru"))
+         (out (i18n-protocol:backend-format-message
+               i18n-protocol:*i18n-backend* fmt '(("name" . "Zoë 😀")))))
+    (ok (string= (format nil "Привет, ~C~A~C! 日本 🎉"
+                         (code-char #x2068) "Zoë 😀" (code-char #x2069))
+                 out))))
 
 ;;; --- catalogs (ICU resource bundles) ----------------------------------------
 
